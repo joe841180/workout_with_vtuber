@@ -2,12 +2,86 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Working guidelines
+
+Behavioral guidelines to reduce common LLM coding mistakes. They bias toward
+caution over speed; for trivial tasks, use judgment.
+
+### 0. Where things are documented
+
+| File | Holds | Loaded |
+|------|-------|--------|
+| `CLAUDE.md` | Working guidelines, commands, how this app is built and why | always |
+| `.claude/rules/development.md` | Layer rules when editing, adding a feature, refactoring, UI copy, keeping docs true | editing `lib/**`, `test/**` |
+| `.claude/rules/naming.md` | Naming authority: files, classes, providers, storage keys, commits | editing `lib/**`, `test/**` |
+| `docs/architecture.md` | Architecture rules: layers, dependency direction, ports, forbidden patterns, what is deliberately not adopted | on demand |
+| `docs/testing-strategy.md` | What to test at which layer, characterization tests, fakes | on demand |
+| `docs/glossary.md` | Domain terms: UI wording ↔ code names | on demand |
+
+Code is the final source of truth. When a document disagrees with it, fix the
+document. New documents get a row in this table.
+
+### 1. Think before coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity first
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+- Remove imports/variables/functions that YOUR changes made unused, but not
+  pre-existing dead code unless asked.
+
+The test: every changed line should trace directly to the user's request.
+
+### 4. Goal-driven execution
+
+**Define success criteria. Loop until verified.**
+
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan with a check per step:
+
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+```
+
+### 5. Language
+
+- Think in English; reply to the user in Traditional Chinese (繁體中文).
+- Code comments and commit messages: English.
+- UI strings: Traditional Chinese, using the terms in `docs/glossary.md`.
+
 ## Commands
 
 - Run app (attached device/emulator): `flutter run`
 - Static analysis: `flutter analyze`
 - All tests: `flutter test`
-- Single test file: `flutter test test/application/tick_script_test.dart`
+- Single test file: `flutter test test/application/session_scripts_test.dart`
 - Single test by name: `flutter test --plain-name "counts down"`
 - Regenerate JSON serialization after editing any `@JsonSerializable` model:
   `dart run build_runner build --delete-conflicting-outputs`
@@ -36,8 +110,8 @@ Layers (`lib/`):
 
 1. **`tick(session) -> TickResult` is a pure function.** It returns the next
    immutable `WorkoutSession` plus a list of declarative `WorkoutEffect`s
-   (`beepCountdown`, `beepTransition`, `beepFinish`, `updateNotification`). It
-   NEVER plays audio or touches notifications. The same holds for the control
+   (`countdown`, `bigLoopStart/End`, `smallLoopStart/End`, `updateNotification`).
+   It NEVER plays audio or touches notifications. The same holds for the control
    scripts (`pauseResume`, `skipSegment`, `previousSegment`). This is why the
    whole timer is unit-testable with no Flutter/plugin mocks — see `test/`.
 
