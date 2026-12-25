@@ -69,6 +69,9 @@ class _RunningScreenState extends ConsumerState<RunningScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
+                // White text has to stay legible over a video's bright areas.
+                if (theme.backgroundVideo != null)
+                  ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
                 // Keep the phase readable through a video/identity gradient.
                 if (theme.immersive)
                   AnimatedContainer(
