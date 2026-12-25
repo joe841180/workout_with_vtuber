@@ -139,6 +139,26 @@ const List<AppThemeDef> themeRegistry = [
     ),
     immersive: true,
   ),
+  AppThemeDef(
+    id: 'bancho',
+    name: '番長',
+    brightness: Brightness.dark,
+    seed: Color(0xFF00ACC1),
+    sounds: SoundPack.beeps(),
+    // Teal walls and red neon, taken from the video's alley.
+    gradient: [Color(0xFF00838F), Color(0xFFC62828)],
+    backgroundGradientOverride: [Color(0xFF0B2A33), Color(0xFF2A1016)],
+    phase: PhaseColors(
+      prep: Color(0xFF303F9F),
+      work: Color(0xFF00796B),
+      rest: Color(0xFFC62828),
+      finished: Color(0xFF37474F),
+    ),
+    cardImage: 'assets/images/bancho_card.jpg',
+    backgroundVideo: 'assets/videos/bancho.mp4',
+    immersive: true,
+    category: 'VTuber',
+  ),
   // --- VTuber placeholders (locked until assets provided) ---
   AppThemeDef(
     id: 'vtuber_a',
