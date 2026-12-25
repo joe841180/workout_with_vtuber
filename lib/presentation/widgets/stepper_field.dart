@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/design_tokens.dart';
+import '../theme/glass_sheet.dart';
 
 /// `−  [ 30 秒 ]  +` — the editor's number input.
 ///
@@ -40,32 +41,9 @@ class StepperField extends StatelessWidget {
   }
 
   Future<void> _typeValue(BuildContext context) async {
-    final controller = TextEditingController(text: '$value');
-    final result = await showDialog<int>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(label),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(suffixText: unit),
-          onSubmitted: (v) =>
-              Navigator.pop(context, int.tryParse(v.trim())),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, int.tryParse(controller.text.trim())),
-            child: const Text('確定'),
-          ),
-        ],
-      ),
+    final result = await showGlassSheet<int>(
+      context,
+      builder: (_) => _TypeValueSheet(label: label, value: value, unit: unit),
     );
     if (result != null) onChanged(result.clamp(min, max));
   }
@@ -93,7 +71,8 @@ class StepperField extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _typeValue(context),
-                child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: RichText(
                     textAlign: TextAlign.center,
                     text: TextSpan(
@@ -128,7 +107,65 @@ class StepperField extends StatelessWidget {
   }
 }
 
-/// A circular glass button that fires once on tap and repeats (accelerating)
+/// Exact entry. The current value is preselected, so typing replaces it.
+class _TypeValueSheet extends StatefulWidget {
+  const _TypeValueSheet({
+    required this.label,
+    required this.value,
+    required this.unit,
+  });
+
+  final String label;
+  final int value;
+  final String unit;
+
+  @override
+  State<_TypeValueSheet> createState() => _TypeValueSheetState();
+}
+
+class _TypeValueSheetState extends State<_TypeValueSheet> {
+  late final _controller = TextEditingController(text: '${widget.value}')
+    ..selection =
+        TextSelection(baseOffset: 0, extentOffset: '${widget.value}'.length);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() =>
+      Navigator.pop(context, int.tryParse(_controller.text.trim()));
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetTitle(widget.label),
+        const SizedBox(height: Insets.md),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: AppText.stepperValue,
+          decoration: InputDecoration(suffixText: widget.unit),
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: Insets.xl),
+        SheetActions(
+          confirmLabel: '確定',
+          onCancel: () => Navigator.pop(context),
+          onConfirm: _submit,
+        ),
+      ],
+    );
+  }
+}
+
+/// A round button that fires once on tap and repeats (accelerating)
 /// while held.
 class _RepeatButton extends StatefulWidget {
   const _RepeatButton({
@@ -182,19 +219,17 @@ class _RepeatButtonState extends State<_RepeatButton> {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final size = widget.compact ? 40.0 : 48.0;
-    final fg = GlassColors.onGlass(brightness);
+    final scheme = Theme.of(context).colorScheme;
+    final size = widget.compact ? 44.0 : kTouchTarget;
+    final fg = scheme.onSecondaryContainer;
     return GestureDetector(
       onLongPressStart: (_) => _start(),
       onLongPressEnd: (_) => _stop(),
       onLongPressCancel: _stop,
       child: Material(
-        color: GlassColors.tint(
-            brightness, widget.enabled ? GlassLevel.raised : GlassLevel.surface),
-        shape: CircleBorder(
-          side: BorderSide(color: GlassColors.border(brightness)),
-        ),
+        color: scheme.secondaryContainer
+            .withValues(alpha: widget.enabled ? 1 : 0.4),
+        shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: widget.enabled

@@ -24,13 +24,8 @@ class ThemePickerScreen extends ConsumerWidget {
 
     return GlassScaffold(
       title: '主題',
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          Insets.lg,
-          MediaQuery.of(context).padding.top + kToolbarHeight + Insets.sm,
-          Insets.lg,
-          Insets.xxl,
-        ),
+      bodyBuilder: (context, padding) => ListView(
+        padding: padding,
         children: [
           for (final entry in categories.entries) ...[
             Padding(
@@ -75,7 +70,7 @@ class _ThemeCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.fast,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.panel),
+          borderRadius: BorderRadius.circular(Radii.card),
           // Selected cards get a soft glow instead of a hard border.
           boxShadow: selected
               ? [
@@ -90,12 +85,12 @@ class _ThemeCard extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(Radii.panel),
+            borderRadius: BorderRadius.circular(Radii.card),
             onTap: onTap,
             child: Ink(
               height: 168,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.panel),
+                borderRadius: BorderRadius.circular(Radii.card),
                 gradient: LinearGradient(
                   colors: theme.gradient,
                   begin: Alignment.topLeft,
@@ -116,7 +111,7 @@ class _ThemeCard extends StatelessWidget {
                   Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(Radii.panel),
+                        borderRadius: BorderRadius.circular(Radii.card),
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -157,13 +152,14 @@ class _ThemeCard extends StatelessWidget {
                         icon: Icons.check_circle,
                         label: '使用中',
                         color: scheme.primary,
+                        foreground: scheme.onPrimary,
                       ),
                     ),
                   if (theme.locked)
                     Positioned.fill(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(Radii.panel),
+                          borderRadius: BorderRadius.circular(Radii.card),
                           color: Colors.black.withValues(alpha: 0.45),
                         ),
                         child: const Center(
@@ -213,11 +209,17 @@ class _PhaseDots extends StatelessWidget {
 }
 
 class _Badge extends StatelessWidget {
-  const _Badge({required this.icon, required this.label, required this.color});
+  const _Badge({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.foreground = Colors.white,
+  });
 
   final IconData icon;
   final String label;
   final Color color;
+  final Color foreground;
 
   @override
   Widget build(BuildContext context) {
@@ -231,9 +233,9 @@ class _Badge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white, size: 18),
+          Icon(icon, color: foreground, size: 18),
           const SizedBox(width: Insets.sm),
-          Text(label, style: const TextStyle(color: Colors.white)),
+          Text(label, style: TextStyle(color: foreground)),
         ],
       ),
     );

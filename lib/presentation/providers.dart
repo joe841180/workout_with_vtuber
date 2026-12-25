@@ -30,8 +30,17 @@ final workoutServiceProvider = Provider<WorkoutService>((ref) {
 });
 
 /// Live session snapshots from the running foreground service.
-final sessionStreamProvider = StreamProvider<WorkoutSession>((ref) {
+final sessionStreamProvider = StreamProvider<WorkoutSession?>((ref) {
   return ref.watch(workoutServiceProvider).sessions;
+});
+
+/// The workout that is on right now (running, paused or just finished), or null.
+final activeSessionProvider = Provider<WorkoutSession?>((ref) {
+  final stream = ref.watch(sessionStreamProvider);
+  // Before the first event, seed from the service's cached snapshot.
+  return stream.hasValue
+      ? stream.value
+      : ref.watch(workoutServiceProvider).latest;
 });
 
 /// The list of saved presets, backed by the CRUD Transaction Scripts.
@@ -46,9 +55,11 @@ class PresetListNotifier extends AsyncNotifier<List<WorkoutPreset>> {
   @override
   Future<List<WorkoutPreset>> build() => _scripts.list();
 
+  /// Applies a script's result. The current list stays on screen meanwhile (no
+  /// spinner flash), and failures reach the caller instead of being swallowed
+  /// into a list-wide error state.
   Future<void> _run(Future<List<WorkoutPreset>> Function() action) async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(action);
+    state = AsyncData(await action());
   }
 
   Future<void> create(WorkoutPreset preset) => _run(() => _scripts.create(preset));
@@ -60,17 +71,26 @@ class PresetListNotifier extends AsyncNotifier<List<WorkoutPreset>> {
 
   Future<void> duplicate(String id) => _run(() => _scripts.duplicate(id));
 
-  Future<void> reorder(int oldIndex, int newIndex) =>
-      _run(() => _scripts.reorder(oldIndex, newIndex));
+  Future<void> restore(WorkoutPreset preset, int index) =>
+      _run(() => _scripts.restore(preset, index));
+
+  Future<void> reorder(int oldIndex, int newIndex) {
+    // Show the new order at once, or the dropped card jumps back for a moment.
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(PresetScripts.moved(current, oldIndex, newIndex));
+    }
+    return _run(() => _scripts.reorder(oldIndex, newIndex));
+  }
 }
 
 /// Convenience: compile + start a workout from a preset via the service.
-/// Returns false if notification permission was denied.
+/// Starts regardless of the notification permission and returns whether it was
+/// granted, so the caller can explain what is missing.
 Future<bool> startWorkoutFromPreset(WidgetRef ref, WorkoutPreset preset) async {
   final service = ref.read(workoutServiceProvider);
   final granted = await service.ensurePermissions();
-  if (!granted) return false;
   final session = startWorkout(preset); // pure script from start_workout_script
   await service.start(session);
-  return true;
+  return granted;
 }

@@ -72,4 +72,22 @@ void main() {
     final list = await scripts.reorder(0, 2); // move A after B
     expect(list.map((p) => p.name).toList(), ['B', 'A']);
   });
+
+  test('restore puts a deleted preset back at its old position', () async {
+    await scripts.create(simple('A'));
+    var list = await scripts.create(simple('B'));
+    final a = list.first;
+    await scripts.delete(a.id);
+    list = await scripts.restore(a, 0);
+    expect(list.map((p) => p.name).toList(), ['A', 'B']);
+    expect(list.first.id, a.id);
+  });
+
+  test('restore clamps the index and ignores a preset that still exists',
+      () async {
+    final a = (await scripts.create(simple('A'))).first;
+    expect(await scripts.restore(a, 0), hasLength(1));
+    await scripts.delete(a.id);
+    expect(await scripts.restore(a, 9), hasLength(1));
+  });
 }

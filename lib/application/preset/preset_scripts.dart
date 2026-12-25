@@ -48,6 +48,16 @@ class PresetScripts {
     return updated;
   }
 
+  /// Put a just-deleted preset back where it was (undo). [index] is clamped, so
+  /// it is safe even if the list shrank in the meantime.
+  Future<List<WorkoutPreset>> restore(WorkoutPreset preset, int index) async {
+    final all = await repository.loadAll();
+    if (all.any((p) => p.id == preset.id)) return all;
+    final updated = [...all]..insert(index.clamp(0, all.length), preset);
+    await repository.saveAll(updated);
+    return updated;
+  }
+
   /// Duplicate a preset, giving the copy a new id and a "（複本）" suffix.
   Future<List<WorkoutPreset>> duplicate(String id) async {
     final all = await repository.loadAll();
@@ -67,11 +77,18 @@ class PresetScripts {
 
   /// Reorder via drag-and-drop (indices from Flutter's ReorderableListView).
   Future<List<WorkoutPreset>> reorder(int oldIndex, int newIndex) async {
-    final all = [...await repository.loadAll()];
+    final updated = moved(await repository.loadAll(), oldIndex, newIndex);
+    await repository.saveAll(updated);
+    return updated;
+  }
+
+  /// The list after a drag, without touching storage — lets the UI show the new
+  /// order immediately while [reorder] persists it.
+  static List<WorkoutPreset> moved(
+      List<WorkoutPreset> presets, int oldIndex, int newIndex) {
+    final all = [...presets];
     if (newIndex > oldIndex) newIndex -= 1;
-    final moved = all.removeAt(oldIndex);
-    all.insert(newIndex, moved);
-    await repository.saveAll(all);
+    all.insert(newIndex, all.removeAt(oldIndex));
     return all;
   }
 

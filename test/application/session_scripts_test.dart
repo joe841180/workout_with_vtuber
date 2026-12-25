@@ -160,6 +160,20 @@ void main() {
   });
 
   group('control scripts', () {
+    test('restartSession replays a finished workout from the top', () {
+      final start = startWorkout(simple(prep: 5));
+      final done = start.copyWith(
+        currentIndex: start.segments.length - 1,
+        remainingSeconds: 0,
+        status: SessionStatus.finished,
+      );
+      final again = restartSession(done);
+      expect(again.currentIndex, 0);
+      expect(again.remainingSeconds, 5);
+      expect(again.status, SessionStatus.running);
+      expect(again.segments, done.segments);
+    });
+
     test('pauseResume toggles status', () {
       final running = startWorkout(simple());
       final paused = pauseResume(running);

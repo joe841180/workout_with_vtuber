@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'app_theme.dart';
+import 'design_tokens.dart';
+import 'glass.dart';
 import 'theme_provider.dart';
 import 'video_background.dart';
 
-/// Paints the current theme's background gradient behind [child] so glass
-/// surfaces have something to blur. Every screen wraps its body in this.
+/// Paints the backdrop behind [child]: the theme's gradient plus a few large
+/// discs. The discs are not decoration for its own sake — glass can only show
+/// its lensing when there are edges behind it to bend, and a bare gradient has
+/// none.
 ///
-/// Pass [gradientOverride] when a screen wants its own backdrop (the running
-/// screen uses the phase color so work/rest stays recognisable at a glance).
+/// Pass [phaseColor] when a screen wants its own backdrop (the running screen
+/// uses the phase color so work/rest stays recognisable at a glance).
 /// Immersive themes with a video play it instead, unless overridden.
 class GlassBackground extends ConsumerWidget {
   const GlassBackground({
     super.key,
     required this.child,
-    this.gradientOverride,
+    this.phaseColor,
     this.allowVideo = false,
   });
 
   final Widget child;
-  final List<Color>? gradientOverride;
+  final Color? phaseColor;
 
   /// Only the running screen opts into the theme's background video.
   final bool allowVideo;
@@ -28,93 +32,251 @@ class GlassBackground extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(currentThemeProvider);
-    final colors = gradientOverride ?? theme.backgroundGradient;
-    final gradient = _gradient(colors);
+    final phase = phaseColor;
 
     final Widget backdrop;
-    if (allowVideo && gradientOverride == null && theme.backgroundVideo != null) {
-      backdrop = VideoBackground(
-        asset: theme.backgroundVideo!,
-        fallback: gradient,
+    if (phase != null) {
+      // Cross-fade between phases instead of snapping.
+      backdrop = TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: phase),
+        duration: Motion.slow,
+        builder: (context, color, _) => _Backdrop(
+          gradient: phaseGradient(color ?? phase),
+          discs: [
+            Colors.white.withValues(alpha: 0.16),
+            Colors.black.withValues(alpha: 0.20),
+          ],
+        ),
       );
     } else {
-      backdrop = gradient;
+      final still = _Backdrop(
+        gradient: theme.backgroundGradient,
+        discs: [
+          theme.gradient.first.withValues(alpha: 0.32),
+          theme.gradient.last.withValues(alpha: 0.24),
+        ],
+      );
+      backdrop = allowVideo && theme.backgroundVideo != null
+          ? VideoBackground(asset: theme.backgroundVideo!, fallback: still)
+          : still;
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [backdrop, child],
-    );
+    return Stack(fit: StackFit.expand, children: [backdrop, child]);
   }
+}
 
-  static Widget _gradient(List<Color> colors) => DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: colors,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.gradient, required this.discs});
+
+  final List<Color> gradient;
+  final List<Color> discs;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _BackdropPainter(gradient, discs),
         ),
       );
 }
 
-/// Convenience: a Scaffold that is transparent over a [GlassBackground], with a
-/// transparent AppBar. Use for every screen so the backdrop is continuous.
-class GlassScaffold extends StatelessWidget {
-  const GlassScaffold({
-    super.key,
-    required this.body,
-    this.title,
-    this.actions,
-    this.leading,
-    this.floatingActionButton,
-    this.gradientOverride,
-    this.allowVideo = false,
-    this.showAppBar = true,
-  });
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter(this.gradient, this.discs);
 
-  final Widget body;
-  final String? title;
-  final List<Widget>? actions;
-  final Widget? leading;
-  final Widget? floatingActionButton;
-  final List<Color>? gradientOverride;
-  final bool allowVideo;
-  final bool showAppBar;
+  final List<Color> gradient;
+  final List<Color> discs;
 
   @override
-  Widget build(BuildContext context) {
-    return GlassBackground(
-      gradientOverride: gradientOverride,
-      allowVideo: allowVideo,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        extendBodyBehindAppBar: true,
-        appBar: showAppBar
-            ? AppBar(
-                title: title == null ? null : Text(title!),
-                actions: actions,
-                leading: leading,
-                backgroundColor: Colors.transparent,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-              )
-            : null,
-        floatingActionButton: floatingActionButton,
-        body: body,
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: gradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(rect),
+    );
+    final w = size.width, h = size.height;
+    // Placed so an edge passes behind the toolbar, the timer disc and the dock.
+    _disc(canvas, Offset(w * 0.92, h * 0.04), w * 0.42, discs.first);
+    _disc(canvas, Offset(w * 0.02, h * 0.42), w * 0.46, discs.last);
+    _disc(canvas, Offset(w * 0.98, h * 0.62), w * 0.34, discs.first);
+    _disc(canvas, Offset(w * 0.22, h * 0.98), w * 0.40, discs.last);
+  }
+
+  void _disc(Canvas canvas, Offset center, double radius, Color color) {
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [color, color.withValues(alpha: color.a * 0.25)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter old) =>
+      old.gradient != gradient || old.discs != discs;
+}
+
+/// The frame every non-running screen uses: backdrop, a floating glass toolbar,
+/// and an optional floating [dock] / [action]. Content scrolls underneath them.
+class GlassScaffold extends ConsumerWidget {
+  const GlassScaffold({
+    super.key,
+    required this.title,
+    required this.bodyBuilder,
+    this.actions = const [],
+    this.action,
+    this.dock,
+  });
+
+  final String title;
+
+  /// Builds the content. The padding clears the toolbar, dock and [action], so
+  /// a scroll view should use it as its own padding.
+  final Widget Function(BuildContext context, EdgeInsets padding) bodyBuilder;
+
+  /// Icon buttons at the right end of the toolbar.
+  final List<Widget> actions;
+
+  /// The screen's prominent floating button.
+  final Widget? action;
+
+  /// Full-width glass pane docked at the bottom.
+  final Widget? dock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final top = ref.watch(currentThemeProvider).backgroundGradient.first;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Without this the status bar icons stay white on the light theme.
+      value: (light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+          .copyWith(statusBarColor: Colors.transparent),
+      child: GlassBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBody: true,
+          extendBodyBehindAppBar: true,
+          appBar: _GlassToolbar(title: title, actions: actions),
+          floatingActionButton: action,
+          bottomNavigationBar: dock == null
+              ? null
+              : SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.all(Insets.lg),
+                  child: dock!,
+                ),
+          body: Builder(builder: (context) {
+            // The Scaffold reports its bars through the body's MediaQuery.
+            final bars = MediaQuery.paddingOf(context);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                bodyBuilder(
+                  context,
+                  EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    bars.top + Insets.sm,
+                    Insets.lg,
+                    bars.bottom + Insets.lg + (action == null ? 0 : 72),
+                  ),
+                ),
+                // Fade content out under the status bar, so the clock stays
+                // readable while rows scroll past the toolbar.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: bars.top - _GlassToolbar._height / 2,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.45, 1],
+                          colors: [
+                            top.withValues(alpha: 0.94),
+                            top.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
       ),
     );
   }
 }
 
-/// The phase-color backdrop for the running screen: the phase color plus a
-/// darker shade of itself, so it reads as a gradient for glass while the phase
-/// color still dominates.
+class _GlassToolbar extends StatelessWidget implements PreferredSizeWidget {
+  const _GlassToolbar({required this.title, required this.actions});
+
+  static const _height = 56.0;
+
+  final String title;
+  final List<Widget> actions;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(_height + Insets.sm);
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final fg = GlassColors.onGlass(Theme.of(context).brightness);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Insets.lg,
+          MediaQuery.paddingOf(context).top + Insets.xs, Insets.lg, Insets.xs),
+      child: Glass(
+        padding: const EdgeInsets.symmetric(horizontal: Insets.xs),
+        child: SizedBox(
+          height: _height,
+          child: IconTheme.merge(
+            data: IconThemeData(color: fg),
+            child: Row(
+              children: [
+                if (canPop)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    color: fg,
+                    tooltip: '返回',
+                    onPressed: () => Navigator.maybePop(context),
+                  )
+                else
+                  const SizedBox(width: Insets.lg),
+                const SizedBox(width: Insets.xs),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppText.screenTitle.copyWith(color: fg),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ...actions,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The phase color plus a darker shade of itself, so it reads as a gradient
+/// while the phase color still dominates.
 List<Color> phaseGradient(Color phase) => [
       phase,
       Color.lerp(phase, Colors.black, 0.45)!,
     ];
-
-/// The theme's identity gradient (used by picker cards / immersive backdrops).
-List<Color> identityGradient(AppThemeDef theme) => theme.gradient;

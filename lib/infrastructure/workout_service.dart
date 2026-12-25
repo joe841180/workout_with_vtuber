@@ -17,6 +17,9 @@ class WorkoutCommand {
   static const pause = 'pause';
   static const skip = 'skip';
   static const previous = 'previous';
+
+  /// Ask the handler to re-send its current session (UI re-attaching).
+  static const sync = 'sync';
 }
 
 const _sessionDataKey = 'workout_session_json';
@@ -111,6 +114,9 @@ class WorkoutTaskHandler extends TaskHandler {
         _session = previousSegment(session);
         _emit(_landingEffects(_session!));
         break;
+      case WorkoutCommand.sync:
+        _emit(const []);
+        break;
     }
   }
 
@@ -178,9 +184,9 @@ List<NotificationButton> notificationButtons(WorkoutSession s) {
   if (s.status == SessionStatus.finished) return const [];
   final pauseLabel = s.status == SessionStatus.paused ? '繼續' : '暫停';
   return [
-    const NotificationButton(id: WorkoutCommand.previous, text: '上一組'),
+    const NotificationButton(id: WorkoutCommand.previous, text: '上一段'),
     NotificationButton(id: WorkoutCommand.pause, text: pauseLabel),
-    const NotificationButton(id: WorkoutCommand.skip, text: '跳過'),
+    const NotificationButton(id: WorkoutCommand.skip, text: '下一段'),
   ];
 }
 
@@ -193,16 +199,20 @@ String _fmt(int seconds) {
 /// Main-isolate facade over the foreground service. The UI talks only to this.
 /// It also owns audio: it plays the beeps forwarded from the service isolate.
 class WorkoutService {
-  final _controller = StreamController<WorkoutSession>.broadcast();
+  final _controller = StreamController<WorkoutSession?>.broadcast();
   final AudioAdapter _audio = AudioAdapter();
   bool _initialized = false;
 
-  /// The most recent session snapshot, or null if none started yet. Used to
+  /// Whether a workout is supposed to be on. Payloads already in flight when the
+  /// service stops are dropped, so a stopped workout can't reappear in the UI.
+  bool _active = false;
+
+  /// The most recent session snapshot, or null when no workout is on. Used to
   /// seed the UI so a screen that subscribes late doesn't flash a spinner.
   WorkoutSession? latest;
 
-  /// Stream of session snapshots pushed from the service isolate.
-  Stream<WorkoutSession> get sessions => _controller.stream;
+  /// Session snapshots pushed from the service isolate; null once stopped.
+  Stream<WorkoutSession?> get sessions => _controller.stream;
 
   void init() {
     if (_initialized) return;
@@ -225,10 +235,19 @@ class WorkoutService {
       ),
     );
     FlutterForegroundTask.addTaskDataCallback(_onData);
+    unawaited(_attach());
+  }
+
+  /// The service outlives the UI. If the app is reopened mid-workout, pick the
+  /// session back up — a paused one never ticks, so it has to be asked for.
+  Future<void> _attach() async {
+    if (_active || !await FlutterForegroundTask.isRunningService) return;
+    _active = true;
+    FlutterForegroundTask.sendDataToTask(WorkoutCommand.sync);
   }
 
   void _onData(Object data) {
-    if (data is! String) return;
+    if (data is! String || !_active) return;
     try {
       final map = jsonDecode(data) as Map<String, dynamic>;
       final session =
@@ -244,7 +263,8 @@ class WorkoutService {
     }
   }
 
-  /// Ensure notification permission (Android 13+) before starting.
+  /// Ask for notification permission (Android 13+). The timer works without it;
+  /// only the status-bar controls are missing.
   Future<bool> ensurePermissions() async {
     final perm = await FlutterForegroundTask.checkNotificationPermission();
     if (perm != NotificationPermission.granted) {
@@ -272,6 +292,7 @@ class WorkoutService {
       callback: startWorkoutCallback,
     );
     // Reflect the initial state immediately in the UI.
+    _active = true;
     latest = session;
     _controller.add(session);
   }
@@ -287,6 +308,9 @@ class WorkoutService {
       FlutterForegroundTask.sendDataToTask(WorkoutCommand.previous);
 
   Future<void> stop() async {
+    _active = false;
+    latest = null;
+    _controller.add(null);
     if (await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();
     }
