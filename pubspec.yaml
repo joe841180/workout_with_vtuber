@@ -70,6 +70,10 @@ flutter:
     - assets/sounds/
     - assets/videos/
 
+  # LiquidLens refraction shader (see lib/third_party/liquid_lens/).
+  shaders:
+    - shaders/liquid_glass.frag
+
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 

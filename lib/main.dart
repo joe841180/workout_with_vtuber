@@ -7,9 +7,16 @@ import 'infrastructure/preset_repository_impl.dart';
 import 'presentation/preset_list_screen.dart';
 import 'presentation/providers.dart';
 import 'presentation/theme/theme_provider.dart';
+import 'third_party/liquid_lens/liquid_glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await LiquidGlassRefractive.load();
+  } catch (e) {
+    // Glass degrades to blur-only panes; never block startup on a shader.
+    debugPrint('LiquidLens shader unavailable: $e');
+  }
   final prefs = await SharedPreferences.getInstance();
   await SharedPrefsPresetRepository(prefs)
       .seedIfNeverInitialized(defaultPresets());

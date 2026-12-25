@@ -4,69 +4,91 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/session/compile_workout_script.dart';
 import '../application/session/session_queries.dart';
 import '../domain/workout_preset.dart';
+import '../domain/workout_session.dart';
 import 'preset_edit_screen.dart';
 import 'providers.dart';
 import 'running_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/design_tokens.dart';
+import 'theme/glass.dart';
 import 'theme/glass_background.dart';
-import 'theme/glass_panel.dart';
+import 'theme/glass_sheet.dart';
 import 'theme/theme_picker_screen.dart';
 import 'theme/theme_provider.dart';
+import 'widgets/active_session_bar.dart';
 import 'widgets/timeline_strip.dart';
 
-class PresetListScreen extends ConsumerWidget {
+class PresetListScreen extends ConsumerStatefulWidget {
   const PresetListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PresetListScreen> createState() => _PresetListScreenState();
+}
+
+class _PresetListScreenState extends ConsumerState<PresetListScreen> {
+  /// Starting is async (permission prompt, service start); ignore extra taps
+  /// meanwhile so the running screen isn't pushed twice.
+  bool _starting = false;
+
+  @override
+  Widget build(BuildContext context) {
     final presets = ref.watch(presetListProvider);
     final theme = ref.watch(currentThemeProvider);
+    final active = ref.watch(activeSessionProvider);
 
     return GlassScaffold(
       title: '健身計時',
       actions: [
         IconButton(
           icon: const Icon(Icons.palette_outlined),
+          color: GlassColors.onGlass(theme.brightness),
           tooltip: '主題',
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const ThemePickerScreen()),
           ),
         ),
       ],
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context, ref, null),
-        icon: const Icon(Icons.add),
-        label: const Text('新增設定'),
+      action: GlassActionButton(
+        icon: Icons.add,
+        label: '新增設定',
+        onPressed: () => _openEditor(null),
       ),
-      body: presets.when(
+      dock: active == null
+          ? null
+          : ActiveSessionBar(
+              session: active,
+              phase: theme.phase,
+              onOpen: _openRunning,
+            ),
+      bodyBuilder: (context, padding) => presets.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('載入失敗：$e')),
         data: (list) {
           if (list.isEmpty) return const _EmptyState();
           return ReorderableListView.builder(
-            padding: EdgeInsets.fromLTRB(
-              Insets.lg,
-              MediaQuery.of(context).padding.top + kToolbarHeight + Insets.sm,
-              Insets.lg,
-              96,
-            ),
+            padding: padding,
             buildDefaultDragHandles: false,
+            proxyDecorator: _liftCard,
             itemCount: list.length,
-            onReorder: (oldIndex, newIndex) =>
-                ref.read(presetListProvider.notifier).reorder(oldIndex, newIndex),
+            onReorder: (oldIndex, newIndex) => _guard(() => ref
+                .read(presetListProvider.notifier)
+                .reorder(oldIndex, newIndex)),
             itemBuilder: (context, index) {
               final preset = list[index];
-              return _PresetCard(
+              // Hold anywhere on the card to drag it.
+              return ReorderableDelayedDragStartListener(
                 key: ValueKey(preset.id),
                 index: index,
-                preset: preset,
-                phase: theme.phase,
-                onStart: () => _start(context, ref, preset),
-                onEdit: () => _openEditor(context, ref, preset),
-                onDuplicate: () =>
-                    ref.read(presetListProvider.notifier).duplicate(preset.id),
-                onDelete: () => _confirmDelete(context, ref, preset),
+                child: _PresetCard(
+                  preset: preset,
+                  phase: theme.phase,
+                  onStart: () => _start(preset),
+                  onEdit: () => _openEditor(preset),
+                  onDuplicate: () => _guard(() => ref
+                      .read(presetListProvider.notifier)
+                      .duplicate(preset.id)),
+                  onDelete: () => _delete(preset, index),
+                ),
               );
             },
           );
@@ -75,57 +97,87 @@ class PresetListScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _start(
-      BuildContext context, WidgetRef ref, WorkoutPreset preset) async {
-    final ok = await startWorkoutFromPreset(ref, preset);
-    if (!context.mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('需要通知權限才能在背景顯示計時狀態')),
+  static Widget _liftCard(Widget child, int index, Animation<double> animation) =>
+      ScaleTransition(
+        scale: Tween(begin: 1.0, end: 1.03).animate(animation),
+        child: Material(type: MaterialType.transparency, child: child),
       );
-      return;
+
+  Future<void> _start(WorkoutPreset preset) async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      final active = ref.read(activeSessionProvider);
+      if (active != null && active.status != SessionStatus.finished) {
+        if (active.presetId == preset.id) {
+          _openRunning();
+          return;
+        }
+        final replace = await confirmSheet(
+          context,
+          title: '已經有訓練在進行',
+          message: '開始「${preset.name}」會結束目前的「${active.presetName}」。',
+          confirmLabel: '結束並開始',
+        );
+        if (!replace) return;
+      }
+      final canNotify = await startWorkoutFromPreset(ref, preset);
+      if (!mounted) return;
+      _openRunning();
+      if (!canNotify) _toast('未開啟通知權限：計時照常進行，但通知列不會有控制鈕');
+    } catch (e) {
+      _toast('無法開始：$e');
+    } finally {
+      _starting = false;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const RunningScreen()),
-    );
   }
 
-  void _openEditor(BuildContext context, WidgetRef ref, WorkoutPreset? preset) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => PresetEditScreen(preset: preset)),
-    );
+  void _openRunning() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const RunningScreen()),
+      );
+
+  void _openEditor(WorkoutPreset? preset) => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PresetEditScreen(preset: preset)),
+      );
+
+  /// Deletes right away and offers undo, instead of asking first.
+  Future<void> _delete(WorkoutPreset preset, int index) => _guard(() async {
+        final notifier = ref.read(presetListProvider.notifier);
+        await notifier.delete(preset.id);
+        _toast(
+          '已刪除「${preset.name}」',
+          action: SnackBarAction(
+            label: '復原',
+            onPressed: () => _guard(() => notifier.restore(preset, index)),
+          ),
+        );
+      });
+
+  Future<void> _guard(Future<void> Function() change) async {
+    try {
+      await change();
+    } catch (e) {
+      _toast('儲存失敗：$e');
+      ref.invalidate(presetListProvider); // show what is really stored
+    }
   }
 
-  Future<void> _confirmDelete(
-      BuildContext context, WidgetRef ref, WorkoutPreset preset) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('刪除「${preset.name}」？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('刪除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      ref.read(presetListProvider.notifier).delete(preset.id);
-    }
+  void _toast(String message, {SnackBarAction? action}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        action: action,
+        // A bar with an action stays forever by default.
+        persist: false,
+      ));
   }
 }
 
-/// A preset row. Uses [GlassSurface] (translucent fill, no BackdropFilter) —
-/// blurring every row of a scrolling list is too expensive.
+/// A preset row: tap to edit, ▶ to start, hold to reorder.
 class _PresetCard extends StatelessWidget {
   const _PresetCard({
-    super.key,
-    required this.index,
     required this.preset,
     required this.phase,
     required this.onStart,
@@ -134,7 +186,6 @@ class _PresetCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final int index;
   final WorkoutPreset preset;
   final PhaseColors phase;
   final VoidCallback onStart;
@@ -147,125 +198,74 @@ class _PresetCard extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final fg = GlassColors.onGlass(brightness);
     final muted = GlassColors.onGlassMuted(brightness);
-    final segments = compileWorkout(preset);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: Insets.md),
-      child: GlassSurface(
-        onTap: onStart,
-        padding: const EdgeInsets.all(Insets.lg),
+      child: ContentCard(
+        onTap: onEdit,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                _ModeChip(mode: preset.mode),
-                const SizedBox(width: Insets.sm),
                 Expanded(
-                  child: Text(
-                    preset.name,
-                    style: AppText.cardTitle.copyWith(color: fg),
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        preset.name,
+                        style: AppText.cardTitle.copyWith(color: fg),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: Insets.xs),
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                            text: formatDuration(presetTotalSeconds(preset)),
+                            style: TextStyle(
+                                color: fg, fontWeight: FontWeight.w700),
+                          ),
+                          TextSpan(text: '  ${_detail(preset)}'),
+                        ]),
+                        style: AppText.meta.copyWith(color: muted),
+                      ),
+                    ],
                   ),
                 ),
-                PopupMenuButton<String>(
+                PopupMenuButton<VoidCallback>(
                   icon: Icon(Icons.more_vert, color: muted),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'edit':
-                        onEdit();
-                        break;
-                      case 'duplicate':
-                        onDuplicate();
-                        break;
-                      case 'delete':
-                        onDelete();
-                        break;
-                    }
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'edit', child: Text('編輯')),
-                    PopupMenuItem(value: 'duplicate', child: Text('複製')),
-                    PopupMenuItem(value: 'delete', child: Text('刪除')),
+                  tooltip: '更多',
+                  onSelected: (run) => run(),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(value: onEdit, child: const Text('編輯')),
+                    PopupMenuItem(value: onDuplicate, child: const Text('複製')),
+                    PopupMenuItem(value: onDelete, child: const Text('刪除')),
                   ],
                 ),
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Icon(Icons.drag_handle, color: muted),
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.sm),
-            Row(
-              children: [
-                Icon(Icons.schedule, size: 15, color: muted),
                 const SizedBox(width: Insets.xs),
-                Text(
-                  '共 ${formatDuration(presetTotalSeconds(preset))}',
-                  style: AppText.meta
-                      .copyWith(color: fg, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(width: Insets.sm),
-                Expanded(
-                  child: Text(
-                    '· ${_detail(preset)}',
-                    style: AppText.meta.copyWith(color: muted),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                IconButton.filled(
+                  onPressed: onStart,
+                  tooltip: '開始 ${preset.name}',
+                  constraints:
+                      const BoxConstraints.tightFor(width: 56, height: 56),
+                  iconSize: 32,
+                  icon: const Icon(Icons.play_arrow),
                 ),
               ],
             ),
             const SizedBox(height: Insets.md),
-            TimelineStrip(segments: segments, phase: phase),
+            TimelineStrip(segments: compileWorkout(preset), phase: phase),
           ],
         ),
       ),
     );
   }
 
-  static String _detail(WorkoutPreset p) {
-    switch (p.mode) {
-      case WorkoutMode.simple:
-        return '運動 ${p.workSeconds}s / 休息 ${p.restSeconds}s · ${p.sets} 組';
-      case WorkoutMode.circuit:
-        final repeat = p.repeat > 1 ? ' · 循環 ${p.repeat} 次' : '';
-        return '${p.blocks.length} 個區塊$repeat';
-    }
-  }
-}
-
-class _ModeChip extends StatelessWidget {
-  const _ModeChip({required this.mode});
-
-  final WorkoutMode mode;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final simple = mode == WorkoutMode.simple;
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: Insets.xs),
-      decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(Radii.chip),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(simple ? Icons.repeat : Icons.repeat_on,
-              size: 14, color: scheme.primary),
-          const SizedBox(width: Insets.xs),
-          Text(
-            simple ? '單一' : '循環',
-            style: AppText.meta
-                .copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
+  static String _detail(WorkoutPreset p) => switch (p.mode) {
+        WorkoutMode.simple =>
+          '運動 ${p.workSeconds}s · 休息 ${p.restSeconds}s · ${p.sets} 組',
+        WorkoutMode.circuit => '循環 ${p.blocks.length} 個動作 · ${p.repeat} 輪',
+      };
 }
 
 class _EmptyState extends StatelessWidget {
@@ -274,24 +274,20 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final fg = GlassColors.onGlass(brightness);
     final muted = GlassColors.onGlassMuted(brightness);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(Insets.xl),
-        child: GlassPanel(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.timer_outlined, size: 64, color: muted),
-              const SizedBox(height: Insets.md),
-              Text('還沒有任何設定', style: AppText.cardTitle.copyWith(color: fg)),
-              const SizedBox(height: Insets.xs),
-              Text('點右下角「新增設定」建立第一個',
-                  style: AppText.meta.copyWith(color: muted)),
-            ],
-          ),
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timer_outlined, size: 64, color: muted),
+          const SizedBox(height: Insets.md),
+          Text('還沒有任何設定',
+              style: AppText.cardTitle
+                  .copyWith(color: GlassColors.onGlass(brightness))),
+          const SizedBox(height: Insets.xs),
+          Text('點右下角「新增設定」建立第一個',
+              style: AppText.meta.copyWith(color: muted)),
+        ],
       ),
     );
   }

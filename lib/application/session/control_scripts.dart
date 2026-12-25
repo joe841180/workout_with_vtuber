@@ -16,6 +16,13 @@ WorkoutSession pauseResume(WorkoutSession session) {
   }
 }
 
+/// Start the same workout over from its first segment, running.
+WorkoutSession restartSession(WorkoutSession session) => session.copyWith(
+      currentIndex: 0,
+      remainingSeconds: session.segments.first.seconds,
+      status: SessionStatus.running,
+    );
+
 /// Jump to the start of the next segment. On the last segment this finishes the
 /// workout. Preserves the running/paused status.
 WorkoutSession skipSegment(WorkoutSession session) {

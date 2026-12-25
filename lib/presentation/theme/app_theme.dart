@@ -40,7 +40,7 @@ class AppThemeDef {
   /// "identity" gradient — saturated and representative.
   final List<Color> gradient;
 
-  /// Two-stop gradient painted behind every screen, for glass to blur against.
+  /// Two-stop gradient painted behind every screen, for glass to refract.
   /// Kept separate from [gradient] so light themes stay genuinely light instead
   /// of turning the whole app into a saturated slab. Falls back to [gradient].
   final List<Color>? backgroundGradientOverride;
@@ -52,8 +52,8 @@ class AppThemeDef {
   /// or solid phase color).
   final String? backgroundVideo;
 
-  /// When true, the running screen uses a rich background (video/gradient) with
-  /// frosted-glass info panels. Base light/dark keep the clean solid look.
+  /// When true, the running screen shows the theme's own background (video or
+  /// identity gradient) with a phase-color wash, instead of the phase color.
   final bool immersive;
 
   /// VTuber placeholders: shown in the picker but not selectable yet.
@@ -86,8 +86,20 @@ class AppThemeDef {
         brightness: brightness,
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.transparent,
+        snackBarTheme: appSnackBarTheme,
+        popupMenuTheme: PopupMenuThemeData(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
       );
 }
+
+/// Floating and rounded, to sit with the glass controls. Shared with the running
+/// screen, which builds its own dark theme.
+const appSnackBarTheme = SnackBarThemeData(
+  behavior: SnackBarBehavior.floating,
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+);
 
 /// All themes shown in the picker, in display order.
 const List<AppThemeDef> themeRegistry = [
@@ -110,11 +122,11 @@ const List<AppThemeDef> themeRegistry = [
     gradient: [Color(0xFF00695C), Color(0xFF102027)],
     backgroundGradientOverride: [Color(0xFF0B1F1C), Color(0xFF102027)],
   ),
-  // Demo theme to exercise the immersive background + frosted glass now, before
+  // Demo theme to exercise the immersive background + liquid glass now, before
   // any VTuber video assets exist. Safe to remove or repurpose later.
   AppThemeDef(
     id: 'demo_glass',
-    name: '示範(毛玻璃)',
+    name: '示範（液態玻璃）',
     brightness: Brightness.dark,
     seed: Color(0xFF7E57C2),
     sounds: SoundPack.beeps(),

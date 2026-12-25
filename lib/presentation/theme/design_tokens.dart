@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens for the glassmorphism design language. Every screen paints the
-/// theme's background gradient and layers translucent "glass" surfaces on top.
+/// Design tokens shared by every screen.
 ///
-/// Readability is the main risk of this style, so the glass tint is
-/// brightness-aware: dark themes get a faint white veil (light text on top),
-/// light themes get a strong white veil (dark text on top).
+/// Two kinds of surface exist, and the split is deliberate (it is LiquidLens'
+/// own rule): **glass** is the floating control layer — toolbars, docks,
+/// buttons, the timer disc — and **content** (list rows, form sections) sits on
+/// opaque cards underneath it. Glass is never stacked on glass.
 class Insets {
   static const xs = 4.0;
   static const sm = 8.0;
@@ -16,16 +16,9 @@ class Insets {
 }
 
 class Radii {
-  static const card = 20.0;
-  static const panel = 24.0;
-  static const control = 32.0;
+  static const card = 24.0;
+  static const pane = 28.0;
   static const chip = 999.0;
-}
-
-class Blurs {
-  static const subtle = 10.0;
-  static const panel = 18.0;
-  static const heavy = 28.0;
 }
 
 class Motion {
@@ -34,58 +27,45 @@ class Motion {
   static const slow = Duration(milliseconds: 400);
 }
 
-/// How prominent a glass surface is. Higher levels are more opaque, so they
-/// stay readable when stacked on busy backgrounds.
-enum GlassLevel { surface, raised, overlay }
+/// Smallest comfortable touch target.
+const double kTouchTarget = 48;
 
-/// Brightness-aware glass colors. On light themes the veil is mostly opaque
-/// white so `onSurface` (dark) text stays legible; on dark themes it is a thin
-/// white film over the gradient.
+/// Brightness-aware colors for glass and what sits on it.
+///
+/// LiquidLens recommends a whisper of tint (≤ 0.15), which works over photos.
+/// Here list text scrolls underneath the toolbars, so the veil is a bit stronger
+/// to keep labels readable; the lensing happens in the rim and stays visible.
 class GlassColors {
   const GlassColors._();
 
-  static double tintAlpha(Brightness brightness, GlassLevel level) {
-    if (brightness == Brightness.dark) {
-      switch (level) {
-        case GlassLevel.surface:
-          return 0.12;
-        case GlassLevel.raised:
-          return 0.18;
-        case GlassLevel.overlay:
-          return 0.26;
-      }
-    }
-    switch (level) {
-      case GlassLevel.surface:
-        return 0.55;
-      case GlassLevel.raised:
-        return 0.70;
-      case GlassLevel.overlay:
-        return 0.85;
-    }
-  }
+  static Color veil(Brightness brightness) =>
+      brightness == Brightness.dark ? const Color(0xFF16211F) : Colors.white;
 
-  static Color tint(Brightness brightness, GlassLevel level) =>
-      Colors.white.withValues(alpha: tintAlpha(brightness, level));
+  static double veilOpacity(Brightness brightness) =>
+      brightness == Brightness.dark ? 0.42 : 0.50;
 
-  static Color border(Brightness brightness) => Colors.white
-      .withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.60);
+  /// Sheets carry sentences and inputs, so they are close to opaque.
+  static double sheetOpacity(Brightness brightness) =>
+      brightness == Brightness.dark ? 0.78 : 0.82;
 
-  /// Text/icon color that reads on top of glass for the given brightness.
+  /// Opaque surface for content cards.
+  static Color card(ColorScheme scheme) => scheme.brightness == Brightness.dark
+      ? scheme.surfaceContainerHigh
+      : scheme.surfaceContainerLowest;
+
+  /// Text/icon color that reads on glass and cards for the given brightness.
   static Color onGlass(Brightness brightness) =>
       brightness == Brightness.dark ? Colors.white : const Color(0xFF10262B);
 
-  static Color onGlassMuted(Brightness brightness) => brightness ==
-          Brightness.dark
-      ? Colors.white.withValues(alpha: 0.70)
-      : const Color(0xFF10262B).withValues(alpha: 0.65);
+  static Color onGlassMuted(Brightness brightness) =>
+      onGlass(brightness).withValues(alpha: 0.70);
 }
 
 /// Shared text styles. The timer display uses tabular figures so the countdown
 /// doesn't jitter as digits change.
 class AppText {
   static const timerDisplay = TextStyle(
-    fontSize: 96,
+    fontSize: 76,
     fontWeight: FontWeight.w700,
     height: 1.0,
     fontFeatures: [FontFeature.tabularFigures()],
@@ -97,12 +77,18 @@ class AppText {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
+  static const screenTitle =
+      TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+
   static const cardTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
 
   static const sectionTitle =
       TextStyle(fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 0.6);
 
-  static const meta = TextStyle(fontSize: 13);
+  static const meta = TextStyle(
+    fontSize: 13,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 }
 
 /// `mm:ss`, or `h:mm:ss` when the workout runs over an hour.
