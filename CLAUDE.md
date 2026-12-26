@@ -145,8 +145,8 @@ Immersive themes (VTuber, `demo_glass`) render the running screen over a video
 wash on top. `bancho` is the first with real media; the other VTuber themes ship
 `locked: true` until their image/video/sound/color assets are added. Drop videos
 in `assets/videos/`, card art in `assets/images/`, and set `backgroundVideo` /
-`cardImage` to the full `assets/...` path. `VideoBackground` must keep
-`mixWithOthers: true`, or it competes with the beeps for audio focus.
+`cardImage` to the full `assets/...` path. `VideoBackground` and
+`AudioAdapter` must both keep mixing with others, or they pause the user's music.
 
 ### Liquid glass: LiquidLens (`lib/third_party/liquid_lens/`, `shaders/`)
 

@@ -35,6 +35,10 @@ class AudioAdapter {
       final player = AudioPlayer(playerId: 'sfx_${asset.hashCode}');
       await player.setReleaseMode(ReleaseMode.stop);
       await player.setPlayerMode(PlayerMode.lowLatency);
+      // The default context takes audio focus, which pauses the user's music.
+      await player.setAudioContext(
+          AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers)
+              .build());
       await player.setSource(AssetSource(asset));
       _players[asset] = player;
     }
