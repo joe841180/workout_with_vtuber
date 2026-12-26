@@ -20,7 +20,7 @@ flutter analyze
 |----|------|--------|
 | application | `test/application/` | 純單元測試，不 mock plugin。規則都在這層，**覆蓋率應該最高** |
 | presentation | `test/presentation/` | widget 測試走完整流程（啟動 app → 點擊 → 看結果），只在 plugin 邊界換 fake |
-| infrastructure | 目前沒有自動化測試 | JSON 存取由流程測試順帶涵蓋；計時、通知、音效要上實機 |
+| infrastructure | 只有 `SoundPack` 的純對應有單元測試 | JSON 存取由流程測試順帶涵蓋；計時、通知、音效要上實機 |
 
 **自動化測不到、必須上實機確認的**（步驟見 `CLAUDE.md`「Verifying on a device/emulator」）：
 

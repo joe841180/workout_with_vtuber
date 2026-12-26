@@ -134,7 +134,7 @@ Sounds are bound to the selected **theme**, never to an exercise. `tick` emits
 abstract `WorkoutEffect`s (`countdown`=last 5s, `bigLoopStart/End`=whole workout,
 `smallLoopStart/End`=each work interval); the main-isolate `AudioAdapter` maps
 each to the current theme's `SoundPack` (asset paths). All themes currently use
-`SoundPack.beeps()` placeholders. `AppThemeDef` (`lib/presentation/theme/`) bundles
+`SoundPack.beeps()` placeholders (starts rise in pitch, ends fall). `AppThemeDef` (`lib/presentation/theme/`) bundles
 Material colors + `PhaseColors` + `SoundPack` + optional `cardImage`/`backgroundVideo`
 + `immersive`/`locked` flags; `themeRegistry` is the source of truth. Selecting a
 theme (persisted via `selectedThemeIdProvider`) recolors the whole app and, in
