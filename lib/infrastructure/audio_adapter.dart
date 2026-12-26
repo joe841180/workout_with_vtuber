@@ -35,6 +35,10 @@ class AudioAdapter {
       final player = AudioPlayer(playerId: 'sfx_${asset.hashCode}');
       await player.setReleaseMode(ReleaseMode.stop);
       await player.setPlayerMode(PlayerMode.lowLatency);
+      // The default context takes audio focus, which pauses the user's music.
+      await player.setAudioContext(
+          AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers)
+              .build());
       await player.setSource(AssetSource(asset));
       _players[asset] = player;
     }
@@ -42,9 +46,7 @@ class AudioAdapter {
 
   Future<void> handle(List<WorkoutEffect> effects) async {
     if (!_ready) await init();
-    for (final effect in effects) {
-      final asset = _pack.assetFor(effect);
-      if (asset == null) continue; // e.g. updateNotification
+    for (final asset in _pack.assetsFor(effects)) {
       final player = _players[asset];
       if (player != null) await _replay(player);
     }

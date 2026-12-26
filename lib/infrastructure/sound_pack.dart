@@ -1,11 +1,10 @@
 import '../application/session/tick_script.dart';
 
 /// A theme-bound set of sounds. Each field is an audioplayers asset path
-/// (relative to `assets/`, e.g. `sounds/beep.wav`). Sounds are chosen by theme,
+/// (relative to `assets/`, e.g. `sounds/work_start.wav`). Sounds are chosen by theme,
 /// never by individual exercise.
 ///
-/// Until real assets arrive, every theme uses [SoundPack.beeps] — the same
-/// placeholder beep for every category (countdown uses a shorter blip).
+/// Until real assets arrive, every theme uses [SoundPack.beeps].
 class SoundPack {
   final String countdown;
   final String bigLoopStart;
@@ -21,13 +20,13 @@ class SoundPack {
     required this.smallLoopEnd,
   });
 
-  /// Placeholder pack: plain beeps for every cue.
+  /// Placeholder pack: soft mallet tones. Starts rise in pitch, ends fall.
   const SoundPack.beeps()
       : countdown = 'sounds/countdown.wav',
-        bigLoopStart = 'sounds/beep.wav',
-        bigLoopEnd = 'sounds/beep.wav',
-        smallLoopStart = 'sounds/beep.wav',
-        smallLoopEnd = 'sounds/beep.wav';
+        bigLoopStart = 'sounds/workout_start.wav',
+        bigLoopEnd = 'sounds/workout_end.wav',
+        smallLoopStart = 'sounds/work_start.wav',
+        smallLoopEnd = 'sounds/work_end.wav';
 
   /// The asset for a given effect, or null for non-audio effects.
   String? assetFor(WorkoutEffect effect) {
@@ -46,6 +45,16 @@ class SoundPack {
         return null;
     }
   }
+
+  /// The assets to play for effects emitted together. Back-to-back work
+  /// intervals emit an end and a start at once; only the start plays, so the
+  /// two don't sound over each other.
+  List<String> assetsFor(List<WorkoutEffect> effects) => [
+        for (final effect in effects)
+          if (effect != WorkoutEffect.smallLoopEnd ||
+              !effects.contains(WorkoutEffect.smallLoopStart))
+            ?assetFor(effect),
+      ];
 
   /// Distinct asset paths this pack references (for preloading players).
   Set<String> get assets =>

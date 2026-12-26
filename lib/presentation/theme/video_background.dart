@@ -31,8 +31,8 @@ class _VideoBackgroundState extends State<VideoBackground> {
   Future<void> _init() async {
     final controller = VideoPlayerController.asset(
       widget.asset,
-      // Even muted, the player claims audio focus by default: it would stop the
-      // user's music, and every beep would take focus back and pause the video.
+      // Even muted, the player claims audio focus by default, which would stop
+      // the user's music.
       videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
     );
     _controller = controller;
