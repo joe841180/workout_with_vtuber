@@ -249,7 +249,7 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
         ),
       ] else
         StepperField(
-          label: '整套循環重複次數',
+          label: '循環重複次數',
           value: _repeat,
           step: 1,
           min: 1,

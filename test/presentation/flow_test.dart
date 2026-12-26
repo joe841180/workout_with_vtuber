@@ -221,6 +221,24 @@ void main() {
     expect(find.text('使用中'), findsOneWidget);
   });
 
+  testWidgets('circuit number labels stay on one line on a 384dp wide phone',
+      (tester) async {
+    await launch(tester);
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.8125;
+    await tester.tap(find.text('新增設定'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('循環'));
+    await tester.pumpAndSettle();
+
+    for (final label in ['循環重複次數', '開始前預備倒數']) {
+      final text = find.textContaining(label);
+      await tester.scrollUntilVisible(text, 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(tester.getSize(text).height, lessThan(16 * 2), reason: label);
+    }
+  });
+
   testWidgets('an empty list points to creating a preset', (tester) async {
     await launch(tester, presets: []);
     expect(find.text('還沒有任何設定'), findsOneWidget);
