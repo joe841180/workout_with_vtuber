@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// Two kinds of surface exist, and the split is deliberate (it is LiquidLens'
 /// own rule): **glass** is the floating control layer — toolbars, docks,
 /// buttons, the timer disc — and **content** (list rows, form sections) sits on
-/// opaque cards underneath it. Glass is never stacked on glass.
+/// cards underneath it. Glass is never stacked on glass.
 class Insets {
   static const xs = 4.0;
   static const sm = 8.0;
@@ -48,10 +48,17 @@ class GlassColors {
   static double sheetOpacity(Brightness brightness) =>
       brightness == Brightness.dark ? 0.78 : 0.82;
 
-  /// Opaque surface for content cards.
-  static Color card(ColorScheme scheme) => scheme.brightness == Brightness.dark
-      ? scheme.surfaceContainerHigh
-      : scheme.surfaceContainerLowest;
+  /// Translucent fill and lit hairline of a [ContentCard]. They let the theme's own
+  /// backdrop color through, so cards belong to the screen behind them.
+  static Color cardFill(Brightness brightness) => Colors.white
+      .withValues(alpha: brightness == Brightness.dark ? 0.07 : 0.62);
+
+  static Color cardEdge(Brightness brightness) => Colors.white
+      .withValues(alpha: brightness == Brightness.dark ? 0.12 : 0.90);
+
+  /// Quiet fill for controls that sit on a card, such as +/− buttons.
+  static Color controlFill(Brightness brightness) =>
+      onGlass(brightness).withValues(alpha: 0.10);
 
   /// Text/icon color that reads on glass and cards for the given brightness.
   static Color onGlass(Brightness brightness) =>
@@ -71,6 +78,15 @@ class AppText {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
+  /// The number a preset is recognised by: its total time.
+  static const presetDuration = TextStyle(
+    fontSize: 40,
+    fontWeight: FontWeight.w600,
+    height: 1.1,
+    letterSpacing: -0.5,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
   static const stepperValue = TextStyle(
     fontSize: 28,
     fontWeight: FontWeight.w700,
@@ -81,6 +97,9 @@ class AppText {
       TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
 
   static const cardTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
+
+  static const fieldLabel =
+      TextStyle(fontSize: 16, fontWeight: FontWeight.w500);
 
   static const sectionTitle =
       TextStyle(fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 0.6);

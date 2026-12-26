@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/preset/default_presets.dart';
+import '../../application/session/compile_workout_script.dart';
+import '../../domain/segment.dart';
+import '../widgets/rhythm_bars.dart';
 import 'app_theme.dart';
 import 'design_tokens.dart';
 import 'glass_background.dart';
@@ -15,6 +19,8 @@ class ThemePickerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedId = ref.watch(selectedThemeIdProvider);
     final muted = GlassColors.onGlassMuted(Theme.of(context).brightness);
+
+    final sample = compileWorkout(defaultPresets().first);
 
     // Preserve registry order while grouping.
     final categories = <String, List<AppThemeDef>>{};
@@ -37,6 +43,7 @@ class ThemePickerScreen extends ConsumerWidget {
             for (final theme in entry.value)
               _ThemeCard(
                 theme: theme,
+                sample: sample,
                 selected: theme.id == selectedId,
                 onTap: theme.locked
                     ? null
@@ -51,127 +58,137 @@ class ThemePickerScreen extends ConsumerWidget {
   }
 }
 
+/// A preview painted in the theme's own colors: its backdrop, its text and the
+/// rhythm of a sample workout in its accent.
 class _ThemeCard extends StatelessWidget {
   const _ThemeCard({
     required this.theme,
+    required this.sample,
     required this.selected,
     required this.onTap,
   });
 
   final AppThemeDef theme;
+  final List<Segment> sample;
   final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final app = Theme.of(context);
+    final image = theme.cardImage;
+    final radius = BorderRadius.circular(Radii.card);
+    // Leaves room for the badge above the name at any text size.
+    final height = 64 +
+        MediaQuery.textScalerOf(context).scale(56) +
+        (image == null ? 0 : 56);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: Insets.lg),
-      child: AnimatedContainer(
-        duration: Motion.fast,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.card),
-          // Selected cards get a soft glow instead of a hard border.
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: scheme.primary.withValues(alpha: 0.55),
-                    blurRadius: 18,
-                    spreadRadius: 1,
-                  )
-                ]
-              : null,
-        ),
+      padding: const EdgeInsets.only(bottom: Insets.md),
+      child: Theme(
+        data: theme.toThemeData(),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: radius,
             onTap: onTap,
             child: Ink(
-              height: 168,
+              height: height,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.card),
+                borderRadius: radius,
                 gradient: LinearGradient(
-                  colors: theme.gradient,
+                  colors: theme.backgroundGradient,
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                image: theme.cardImage != null
-                    ? DecorationImage(
-                        image: AssetImage(theme.cardImage!), fit: BoxFit.cover)
-                    : null,
-                border: Border.all(
-                  color: selected ? scheme.primary : Colors.white24,
-                  width: selected ? 3 : 1,
-                ),
+                image: image == null
+                    ? null
+                    : DecorationImage(
+                        image: AssetImage(image), fit: BoxFit.cover),
               ),
-              child: Stack(
-                children: [
-                  // Scrim so the name stays legible on any gradient/image.
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(Radii.card),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.5),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: Insets.lg,
-                    bottom: Insets.lg,
-                    right: Insets.lg,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            theme.name,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        _PhaseDots(phase: theme.phase),
-                      ],
-                    ),
-                  ),
-                  if (selected)
-                    Positioned(
-                      top: Insets.md,
-                      right: Insets.md,
-                      child: _Badge(
-                        icon: Icons.check_circle,
-                        label: '使用中',
-                        color: scheme.primary,
-                        foreground: scheme.onPrimary,
-                      ),
-                    ),
-                  if (theme.locked)
-                    Positioned.fill(
-                      child: DecoratedBox(
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Scrim so the name stays legible on the artwork.
+                    if (image != null)
+                      DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(Radii.card),
-                          color: Colors.black.withValues(alpha: 0.45),
-                        ),
-                        child: const Center(
-                          child: _Badge(
-                            icon: Icons.lock,
-                            label: '即將推出',
-                            color: Colors.black54,
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.3, 1],
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.72),
+                            ],
                           ),
                         ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: Insets.lg),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  theme.name,
+                                  style: AppText.screenTitle.copyWith(
+                                      color: GlassColors.onGlass(
+                                          theme.brightness)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              _PhaseDots(phase: theme.phase),
+                            ],
+                          ),
+                          // Artwork is preview enough; bars would cover it.
+                          if (image == null) ...[
+                            const SizedBox(height: Insets.sm),
+                            RhythmBars(segments: sample, height: 28),
+                          ] else
+                            const SizedBox(height: Insets.lg),
+                        ],
+                      ),
                     ),
-                ],
+                    if (theme.locked)
+                      ColoredBox(color: Colors.black.withValues(alpha: 0.5)),
+                    // The edge belongs to the picker, so it uses the app's colors.
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: Border.all(
+                          color: selected
+                              ? app.colorScheme.primary
+                              : GlassColors.cardEdge(app.brightness),
+                          width: selected ? 2.5 : 1,
+                        ),
+                      ),
+                    ),
+                    if (selected || theme.locked)
+                      Positioned(
+                        top: Insets.md,
+                        right: Insets.md,
+                        child: selected
+                            ? _Badge(
+                                icon: Icons.check_circle,
+                                label: '使用中',
+                                color: app.colorScheme.primary,
+                                foreground: app.colorScheme.onPrimary,
+                              )
+                            : const _Badge(
+                                icon: Icons.lock,
+                                label: '即將推出',
+                                color: Colors.black54,
+                              ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

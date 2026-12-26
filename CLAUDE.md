@@ -162,7 +162,7 @@ The GLES backend needs the y-flip in the shader; Vulkan must not have it.
 
 `lib/presentation/theme/` builds on it:
 - `glass.dart` — `Glass` (the one material), `GlassIconButton`,
-  `GlassActionButton`, and `ContentCard`.
+  `GlassActionButton`, `ContentCard`, and `liftCard` (drag proxy for card lists).
 - `glass_background.dart` — `GlassScaffold` (floating toolbar, `dock`, `action`;
   scroll views must use the padding it passes to `bodyBuilder`) and
   `GlassBackground`, whose large discs exist so the glass has edges to bend.
@@ -170,7 +170,11 @@ The GLES backend needs the y-flip in the shader; Vulkan must not have it.
 - `design_tokens.dart` — spacing/radius/motion/text and brightness-aware
   `GlassColors`. Check the light theme on device after changing these.
 
-**Glass is for floating controls, content goes on opaque `ContentCard`s.** Don't
+**Glass is for floating controls, content goes on `ContentCard`s** — a translucent
+fill with a lit edge and no backdrop pass, so the theme's backdrop tints them.
+`GlassScaffold` softens the backdrop discs into glows for that reason; the running
+screen keeps them hard-edged. The accent color marks the screen's main action
+(▶, 儲存) and `RhythmBars`; other controls stay neutral (`controlFill`). Don't
 stack glass on glass, and never use `Glass` per row of a list: each pane costs a
 full backdrop pass.
 
@@ -190,8 +194,9 @@ starting; only the notification controls are lost.
 UI reads derive from `session_queries.dart` (pure): `overallProgress`,
 `segmentProgress`, `elapsed/remainingTotalSeconds`, `nextSegment`,
 `presetTotalSeconds`. Editor numbers use `StepperField` (+/- , 5s for durations,
-1 for counts, long-press to repeat, tap value to type); `TimelineStrip` renders a
-compiled `List<Segment>` as a proportional bar (needs `CrossAxisAlignment.stretch`
+1 for counts, long-press to repeat, tap value to type). A compiled `List<Segment>`
+is drawn as `RhythmBars` (work tall, rest low) on cards and the editor dock, and as
+the phase-colored `TimelineStrip` on the running screen (needs `CrossAxisAlignment.stretch`
 so the height-less bars don't collapse to 0px).
 
 ## Background execution notes (hard-won)

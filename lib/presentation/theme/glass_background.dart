@@ -21,6 +21,7 @@ class GlassBackground extends ConsumerWidget {
     required this.child,
     this.phaseColor,
     this.allowVideo = false,
+    this.softGlow = false,
   });
 
   final Widget child;
@@ -28,6 +29,10 @@ class GlassBackground extends ConsumerWidget {
 
   /// Only the running screen opts into the theme's background video.
   final bool allowVideo;
+
+  /// Melts the discs into glows, for screens whose cards let the backdrop
+  /// through (a hard edge would cut across their text).
+  final bool softGlow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -55,6 +60,7 @@ class GlassBackground extends ConsumerWidget {
           theme.gradient.first.withValues(alpha: 0.32),
           theme.gradient.last.withValues(alpha: 0.24),
         ],
+        soft: softGlow,
       );
       backdrop = allowVideo && theme.backgroundVideo != null
           ? VideoBackground(asset: theme.backgroundVideo!, fallback: still)
@@ -66,25 +72,31 @@ class GlassBackground extends ConsumerWidget {
 }
 
 class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.gradient, required this.discs});
+  const _Backdrop({
+    required this.gradient,
+    required this.discs,
+    this.soft = false,
+  });
 
   final List<Color> gradient;
   final List<Color> discs;
+  final bool soft;
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _BackdropPainter(gradient, discs),
+          painter: _BackdropPainter(gradient, discs, soft),
         ),
       );
 }
 
 class _BackdropPainter extends CustomPainter {
-  const _BackdropPainter(this.gradient, this.discs);
+  const _BackdropPainter(this.gradient, this.discs, this.soft);
 
   final List<Color> gradient;
   final List<Color> discs;
+  final bool soft;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -107,6 +119,19 @@ class _BackdropPainter extends CustomPainter {
   }
 
   void _disc(Canvas canvas, Offset center, double radius, Color color) {
+    if (soft) {
+      final glow = Rect.fromCircle(center: center, radius: radius * 1.7);
+      canvas.drawRect(
+        glow,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            color,
+            color.withValues(alpha: color.a * 0.45),
+            color.withValues(alpha: 0),
+          ], stops: const [0, 0.45, 1]).createShader(glow),
+      );
+      return;
+    }
     final rect = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
       center,
@@ -122,7 +147,7 @@ class _BackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BackdropPainter old) =>
-      old.gradient != gradient || old.discs != discs;
+      old.gradient != gradient || old.discs != discs || old.soft != soft;
 }
 
 /// The frame every non-running screen uses: backdrop, a floating glass toolbar,
@@ -161,6 +186,7 @@ class GlassScaffold extends ConsumerWidget {
       value: (light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
           .copyWith(statusBarColor: Colors.transparent),
       child: GlassBackground(
+        softGlow: true,
         child: Scaffold(
           backgroundColor: Colors.transparent,
           extendBody: true,

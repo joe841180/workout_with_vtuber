@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme/design_tokens.dart';
 import '../theme/glass_sheet.dart';
 
-/// `−  [ 30 秒 ]  +` — the editor's number input.
+/// `運動時間   − [ 30 秒 ] +` — the editor's number input.
 ///
 /// Replaces keyboard entry for durations and counts: tap `+`/`−` to change by
 /// [step] (5 for seconds, 1 for counts), hold to repeat with acceleration, or
@@ -32,7 +32,8 @@ class StepperField extends StatelessWidget {
   final int max;
   final String unit;
 
-  /// Tighter layout for the circuit block cards, which show two side by side.
+  /// Label above the controls, for the circuit block cards that show two side by
+  /// side. Otherwise label and controls share one line.
   final bool compact;
 
   void _bump(int delta) {
@@ -54,54 +55,70 @@ class StepperField extends StatelessWidget {
     final fg = GlassColors.onGlass(brightness);
     final muted = GlassColors.onGlassMuted(brightness);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final controls = Row(
       children: [
-        Text(label, style: AppText.meta.copyWith(color: muted)),
-        SizedBox(height: compact ? Insets.xs : Insets.sm),
-        Row(
-          children: [
-            _RepeatButton(
-              icon: Icons.remove,
-              enabled: value > min,
-              compact: compact,
-              onStep: () => _bump(-step),
-            ),
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _typeValue(context),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: RichText(
-                    textAlign: TextAlign.center,
-                    text: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '$value',
-                          style: AppText.stepperValue.copyWith(
-                            color: fg,
-                            fontSize: compact ? 22 : 28,
-                          ),
-                        ),
-                        TextSpan(
-                          text: ' $unit',
-                          style: AppText.meta.copyWith(color: muted),
-                        ),
-                      ],
+        _RepeatButton(
+          icon: Icons.remove,
+          enabled: value > min,
+          compact: compact,
+          onStep: () => _bump(-step),
+        ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _typeValue(context),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              // Text.rich, unlike RichText, follows the system text size.
+              child: Text.rich(
+                textAlign: TextAlign.center,
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$value',
+                      style: AppText.stepperValue.copyWith(
+                        color: fg,
+                        fontSize: compact ? 22 : 28,
+                      ),
                     ),
-                  ),
+                    TextSpan(
+                      text: ' $unit',
+                      style: AppText.meta.copyWith(color: muted),
+                    ),
+                  ],
                 ),
               ),
             ),
-            _RepeatButton(
-              icon: Icons.add,
-              enabled: value < max,
-              compact: compact,
-              onStep: () => _bump(step),
-            ),
-          ],
+          ),
         ),
+        _RepeatButton(
+          icon: Icons.add,
+          enabled: value < max,
+          compact: compact,
+          onStep: () => _bump(step),
+        ),
+      ],
+    );
+
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppText.meta.copyWith(color: muted)),
+          const SizedBox(height: Insets.xs),
+          controls,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: Text(label, style: AppText.fieldLabel.copyWith(color: fg)),
+        ),
+        const SizedBox(width: Insets.sm),
+        // Fixed, so the buttons line up across rows and don't move as the
+        // number changes under a thumb.
+        SizedBox(width: 192, child: controls),
       ],
     );
   }
@@ -219,16 +236,15 @@ class _RepeatButtonState extends State<_RepeatButton> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final size = widget.compact ? 44.0 : kTouchTarget;
-    final fg = scheme.onSecondaryContainer;
+    final fg = GlassColors.onGlass(brightness);
     return GestureDetector(
       onLongPressStart: (_) => _start(),
       onLongPressEnd: (_) => _stop(),
       onLongPressCancel: _stop,
       child: Material(
-        color: scheme.secondaryContainer
-            .withValues(alpha: widget.enabled ? 1 : 0.4),
+        color: GlassColors.controlFill(brightness),
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../domain/segment.dart';
 import '../theme/app_theme.dart';
-import '../theme/design_tokens.dart';
 
 /// Renders a compiled workout as a proportional bar: each segment's width is
 /// its share of the total time, coloured by phase. Gives an at-a-glance sense
-/// of the work/rest rhythm on the list card and live in the editor preview.
+/// of the work/rest rhythm on the running screen.
 class TimelineStrip extends StatelessWidget {
   const TimelineStrip({
     super.key,
@@ -63,37 +62,4 @@ class TimelineStrip extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Small colour-key row explaining the strip (運動 / 休息 / 預備).
-class TimelineLegend extends StatelessWidget {
-  const TimelineLegend({super.key, required this.phase, this.showPrep = false});
-
-  final PhaseColors phase;
-  final bool showPrep;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = GlassColors.onGlassMuted(Theme.of(context).brightness);
-    return Row(
-      children: [
-        if (showPrep) ...[
-          _dot(phase.prep),
-          Text(' 預備', style: AppText.meta.copyWith(color: muted)),
-          const SizedBox(width: Insets.md),
-        ],
-        _dot(phase.work),
-        Text(' 運動', style: AppText.meta.copyWith(color: muted)),
-        const SizedBox(width: Insets.md),
-        _dot(phase.rest),
-        Text(' 休息', style: AppText.meta.copyWith(color: muted)),
-      ],
-    );
-  }
-
-  Widget _dot(Color c) => Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-      );
 }
