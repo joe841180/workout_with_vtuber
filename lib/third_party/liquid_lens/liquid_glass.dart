@@ -17,6 +17,10 @@
 //      the shadow is painted only OUTSIDE the pane; upstream's shadow sits
 //      behind the translucent glass and turns it muddy grey.
 //   4. Falls back to LiquidGlass when Impeller's shader filter is unavailable.
+//   5. The refractive pane clips to a rect LARGER than itself and the shader
+//      masks the rounded shape. The engine only captures the backdrop inside the
+//      clip, while the rim samples up to `refraction` px outside the pane; with
+//      a tight clip those samples are empty and show up as a boxy inner frame.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -56,9 +60,12 @@ class LiquidGlass extends StatelessWidget {
       tint: tint,
       tintOpacity: clear ? tintOpacity * 0.35 : tintOpacity,
       padding: padding,
-      backdrop: (child) => BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: child,
+      backdrop: (child) => ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: child,
+        ),
       ),
       child: child,
     );
@@ -118,13 +125,19 @@ class LiquidGlassRefractive extends StatelessWidget {
         tint: tint,
         tintOpacity: tintOpacity,
         padding: padding,
-        backdrop: (child) => _RefractiveBackdrop(
-          program: program,
-          borderRadius: borderRadius,
-          bezel: bezel,
-          refraction: refraction,
-          blur: blur,
-          child: child,
+        backdrop: (child) => ClipRect(
+          clipper: _CaptureClipper(refraction + blur * 3),
+          child: _RefractiveBackdrop(
+            program: program,
+            borderRadius: borderRadius,
+            bezel: bezel,
+            refraction: refraction,
+            blur: blur,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(borderRadius),
+              child: child,
+            ),
+          ),
         ),
         child: child,
       );
@@ -157,32 +170,29 @@ class _GlassSkin extends StatelessWidget {
     final radius = BorderRadius.circular(borderRadius);
     return CustomPaint(
       painter: _OuterShadowPainter(borderRadius),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: backdrop(
-          DecoratedBox(
+      child: backdrop(
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: (tint ?? Colors.white).withValues(alpha: tintOpacity),
+            borderRadius: radius,
+          ),
+          child: DecoratedBox(
+            // specular: bright top-leading fading to a soft bottom-trailing glint
             decoration: BoxDecoration(
-              color: (tint ?? Colors.white).withValues(alpha: tintOpacity),
               borderRadius: radius,
-            ),
-            child: DecoratedBox(
-              // specular: bright top-leading fading to a soft bottom-trailing glint
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.18),
-                    Colors.white.withValues(alpha: 0.02),
-                    Colors.white.withValues(alpha: 0.10),
-                  ],
-                  stops: const [0.0, 0.5, 1.0],
-                ),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.18),
+                  Colors.white.withValues(alpha: 0.02),
+                  Colors.white.withValues(alpha: 0.10),
+                ],
+                stops: const [0.0, 0.5, 1.0],
               ),
-              child: Padding(padding: padding, child: child),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
             ),
+            child: Padding(padding: padding, child: child),
           ),
         ),
       ),
@@ -220,6 +230,19 @@ class _OuterShadowPainter extends CustomPainter {
   @override
   bool shouldRepaint(_OuterShadowPainter old) =>
       old.borderRadius != borderRadius;
+}
+
+/// Clips to the pane plus the margin its rim samples from; see patch 5.
+class _CaptureClipper extends CustomClipper<Rect> {
+  const _CaptureClipper(this.margin);
+
+  final double margin;
+
+  @override
+  Rect getClip(Size size) => (Offset.zero & size).inflate(margin);
+
+  @override
+  bool shouldReclip(_CaptureClipper old) => old.margin != margin;
 }
 
 class _RefractiveBackdrop extends SingleChildRenderObjectWidget {

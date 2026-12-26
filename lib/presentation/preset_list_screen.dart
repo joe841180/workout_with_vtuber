@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/preset/default_presets.dart';
 import '../application/session/compile_workout_script.dart';
 import '../application/session/session_queries.dart';
 import '../domain/workout_preset.dart';
@@ -8,7 +9,6 @@ import '../domain/workout_session.dart';
 import 'preset_edit_screen.dart';
 import 'providers.dart';
 import 'running_screen.dart';
-import 'theme/app_theme.dart';
 import 'theme/design_tokens.dart';
 import 'theme/glass.dart';
 import 'theme/glass_background.dart';
@@ -16,7 +16,7 @@ import 'theme/glass_sheet.dart';
 import 'theme/theme_picker_screen.dart';
 import 'theme/theme_provider.dart';
 import 'widgets/active_session_bar.dart';
-import 'widgets/timeline_strip.dart';
+import 'widgets/rhythm_bars.dart';
 
 class PresetListScreen extends ConsumerStatefulWidget {
   const PresetListScreen({super.key});
@@ -68,7 +68,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
           return ReorderableListView.builder(
             padding: padding,
             buildDefaultDragHandles: false,
-            proxyDecorator: _liftCard,
+            proxyDecorator: liftCard,
             itemCount: list.length,
             onReorder: (oldIndex, newIndex) => _guard(() => ref
                 .read(presetListProvider.notifier)
@@ -81,7 +81,6 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
                 index: index,
                 child: _PresetCard(
                   preset: preset,
-                  phase: theme.phase,
                   onStart: () => _start(preset),
                   onEdit: () => _openEditor(preset),
                   onDuplicate: () => _guard(() => ref
@@ -96,12 +95,6 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       ),
     );
   }
-
-  static Widget _liftCard(Widget child, int index, Animation<double> animation) =>
-      ScaleTransition(
-        scale: Tween(begin: 1.0, end: 1.03).animate(animation),
-        child: Material(type: MaterialType.transparency, child: child),
-      );
 
   Future<void> _start(WorkoutPreset preset) async {
     if (_starting) return;
@@ -179,7 +172,6 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
 class _PresetCard extends StatelessWidget {
   const _PresetCard({
     required this.preset,
-    required this.phase,
     required this.onStart,
     required this.onEdit,
     required this.onDuplicate,
@@ -187,7 +179,6 @@ class _PresetCard extends StatelessWidget {
   });
 
   final WorkoutPreset preset;
-  final PhaseColors phase;
   final VoidCallback onStart;
   final VoidCallback onEdit;
   final VoidCallback onDuplicate;
@@ -203,60 +194,61 @@ class _PresetCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: Insets.md),
       child: ContentCard(
         onTap: onEdit,
+        padding: const EdgeInsets.symmetric(horizontal: Insets.lg),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        preset.name,
-                        style: AppText.cardTitle.copyWith(color: fg),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: Insets.xs),
-                      Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                            text: formatDuration(presetTotalSeconds(preset)),
-                            style: TextStyle(
-                                color: fg, fontWeight: FontWeight.w700),
-                          ),
-                          TextSpan(text: '  ${_detail(preset)}'),
-                        ]),
-                        style: AppText.meta.copyWith(color: muted),
-                      ),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: Insets.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          preset.name,
+                          style: AppText.cardTitle.copyWith(color: fg),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          formatDuration(presetTotalSeconds(preset)),
+                          style: AppText.presetDuration.copyWith(color: fg),
+                        ),
+                        const SizedBox(height: Insets.xs),
+                        Text(
+                          _detail(preset),
+                          style: AppText.meta.copyWith(color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<VoidCallback>(
+                    icon: Icon(Icons.more_vert, color: muted),
+                    tooltip: '更多',
+                    onSelected: (run) => run(),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(value: onEdit, child: const Text('編輯')),
+                      PopupMenuItem(
+                          value: onDuplicate, child: const Text('複製')),
+                      PopupMenuItem(value: onDelete, child: const Text('刪除')),
                     ],
                   ),
-                ),
-                PopupMenuButton<VoidCallback>(
-                  icon: Icon(Icons.more_vert, color: muted),
-                  tooltip: '更多',
-                  onSelected: (run) => run(),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(value: onEdit, child: const Text('編輯')),
-                    PopupMenuItem(value: onDuplicate, child: const Text('複製')),
-                    PopupMenuItem(value: onDelete, child: const Text('刪除')),
-                  ],
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton.filled(
-                  onPressed: onStart,
-                  tooltip: '開始 ${preset.name}',
-                  constraints:
-                      const BoxConstraints.tightFor(width: 56, height: 56),
-                  iconSize: 32,
-                  icon: const Icon(Icons.play_arrow),
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.md),
-            TimelineStrip(segments: compileWorkout(preset), phase: phase),
-          ],
-        ),
+                  const SizedBox(width: Insets.xs),
+                  IconButton.filled(
+                    onPressed: onStart,
+                    tooltip: '開始 ${preset.name}',
+                    constraints:
+                        const BoxConstraints.tightFor(width: 60, height: 60),
+                    iconSize: 34,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Insets.md),
+              RhythmBars(segments: compileWorkout(preset)),
+            ],
+          ),
       ),
     );
   }
@@ -279,8 +271,11 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.timer_outlined, size: 64, color: muted),
-          const SizedBox(height: Insets.md),
+          SizedBox(
+            width: 200,
+            child: RhythmBars(segments: compileWorkout(defaultPresets().first)),
+          ),
+          const SizedBox(height: Insets.xl),
           Text('還沒有任何設定',
               style: AppText.cardTitle
                   .copyWith(color: GlassColors.onGlass(brightness))),

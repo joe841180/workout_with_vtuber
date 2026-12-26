@@ -92,8 +92,8 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// Glass capsule tinted with the theme's primary color — the one prominent
-/// action on a screen. Lights up and gives slightly when pressed.
+/// Floating glass capsule for a screen-level action. Neutral on purpose: the
+/// accent color belongs to starting a workout. Gives slightly when pressed.
 class GlassActionButton extends StatefulWidget {
   const GlassActionButton({
     super.key,
@@ -115,14 +115,12 @@ class _GlassActionButtonState extends State<GlassActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final fg = GlassColors.onGlass(Theme.of(context).brightness);
     return AnimatedScale(
       scale: _pressed ? 0.96 : 1,
       duration: Motion.fast,
       child: Glass(
         radius: 28,
-        tint: scheme.primary,
-        tintOpacity: 0.86,
         child: InkWell(
           borderRadius: BorderRadius.circular(28),
           onTap: widget.onPressed,
@@ -134,12 +132,12 @@ class _GlassActionButtonState extends State<GlassActionButton> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, color: scheme.onPrimary),
+                  Icon(widget.icon, color: fg),
                   const SizedBox(width: Insets.sm),
                   Text(
                     widget.label,
                     style: TextStyle(
-                      color: scheme.onPrimary,
+                      color: fg,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
@@ -154,8 +152,8 @@ class _GlassActionButtonState extends State<GlassActionButton> {
   }
 }
 
-/// Opaque surface for content: list rows and form sections. Not glass — glass
-/// floats above these.
+/// Content surface tinted by whatever is behind it: a thin translucent fill with
+/// a lit edge. No backdrop filter, so unlike [Glass] it is fine once per row.
 class ContentCard extends StatelessWidget {
   const ContentCard({
     super.key,
@@ -170,12 +168,40 @@ class ContentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final content = Padding(padding: padding, child: child);
     return Material(
-      color: GlassColors.card(Theme.of(context).colorScheme),
-      borderRadius: BorderRadius.circular(Radii.card),
+      color: GlassColors.cardFill(brightness),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.card),
+        side: BorderSide(color: GlassColors.cardEdge(brightness)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
   }
 }
+
+/// `proxyDecorator` for reorderable lists of [ContentCard]s. The cards are
+/// translucent, so a lifted one gets a solid backing; otherwise the cards it
+/// passes over would show through its text. Expects [Insets.md] below each card.
+Widget liftCard(Widget child, int index, Animation<double> animation) =>
+    ScaleTransition(
+      scale: Tween(begin: 1.0, end: 1.03).animate(animation),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            bottom: Insets.md,
+            child: Builder(
+              builder: (context) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(Radii.card),
+                ),
+              ),
+            ),
+          ),
+          Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+    );

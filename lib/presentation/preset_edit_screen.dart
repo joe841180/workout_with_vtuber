@@ -8,14 +8,12 @@ import '../application/session/session_queries.dart';
 import '../domain/interval_block.dart';
 import '../domain/workout_preset.dart';
 import 'providers.dart';
-import 'theme/app_theme.dart';
 import 'theme/design_tokens.dart';
 import 'theme/glass.dart';
 import 'theme/glass_background.dart';
 import 'theme/glass_sheet.dart';
-import 'theme/theme_provider.dart';
+import 'widgets/rhythm_bars.dart';
 import 'widgets/stepper_field.dart';
-import 'widgets/timeline_strip.dart';
 
 /// Create (preset == null) or edit an existing preset.
 ///
@@ -139,7 +137,6 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ref.watch(currentThemeProvider);
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -147,18 +144,17 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
       },
       child: GlassScaffold(
         title: _isEditing ? '編輯設定' : '新增設定',
-        dock: _saveDock(theme),
+        dock: _saveDock(),
         bodyBuilder: (context, padding) => ListView(
           padding: padding,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
             _namePanel(),
             const SizedBox(height: Insets.md),
-            _modePanel(),
+            _modeSwitch(),
             const SizedBox(height: Insets.md),
-            if (_mode == WorkoutMode.simple) _simplePanel() else _circuitPanel(),
-            const SizedBox(height: Insets.md),
-            _prepPanel(),
+            if (_mode == WorkoutMode.circuit) ..._circuitBlocks(),
+            _numbersPanel(),
           ],
         ),
       ),
@@ -176,17 +172,11 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
     if (discard && mounted) navigator.pop();
   }
 
-  Widget _sectionTitle(String text) {
-    final muted = GlassColors.onGlassMuted(Theme.of(context).brightness);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Insets.md),
-      child: Text(text, style: AppText.sectionTitle.copyWith(color: muted)),
-    );
-  }
-
   Widget _namePanel() {
     final fg = GlassColors.onGlass(Theme.of(context).brightness);
     return ContentCard(
+      padding: const EdgeInsets.symmetric(
+          horizontal: Insets.lg, vertical: Insets.xs),
       child: TextField(
         controller: _nameCtrl,
         style: AppText.cardTitle.copyWith(color: fg),
@@ -204,134 +194,143 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
     );
   }
 
-  Widget _modePanel() {
+  Widget _modeSwitch() {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = GlassColors.onGlass(scheme.brightness);
+    return SegmentedButton<WorkoutMode>(
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      style: SegmentedButton.styleFrom(
+        minimumSize: const Size.fromHeight(kTouchTarget),
+        backgroundColor: GlassColors.cardFill(scheme.brightness),
+        foregroundColor: GlassColors.onGlassMuted(scheme.brightness),
+        selectedBackgroundColor: scheme.primary.withValues(alpha: 0.26),
+        selectedForegroundColor: fg,
+        side: BorderSide(color: GlassColors.cardEdge(scheme.brightness)),
+        textStyle: AppText.fieldLabel,
+      ),
+      segments: const [
+        ButtonSegment(value: WorkoutMode.simple, label: Text('單一動作')),
+        ButtonSegment(value: WorkoutMode.circuit, label: Text('循環')),
+      ],
+      selected: {_mode},
+      onSelectionChanged: (s) => setState(() => _mode = s.first),
+    );
+  }
+
+  /// Every number that applies to the whole workout, one per line.
+  Widget _numbersPanel() {
+    final fields = [
+      if (_mode == WorkoutMode.simple) ...[
+        StepperField(
+          label: '運動時間',
+          value: _work,
+          step: 5,
+          min: 5,
+          max: 3600,
+          onChanged: (v) => setState(() => _work = v),
+        ),
+        StepperField(
+          label: '組間休息',
+          value: _rest,
+          step: 5,
+          min: 0,
+          max: 3600,
+          onChanged: (v) => setState(() => _rest = v),
+        ),
+        StepperField(
+          label: '組數',
+          value: _sets,
+          step: 1,
+          min: 1,
+          max: 99,
+          unit: '組',
+          onChanged: (v) => setState(() => _sets = v),
+        ),
+      ] else
+        StepperField(
+          label: '整套循環重複次數',
+          value: _repeat,
+          step: 1,
+          min: 1,
+          max: 99,
+          unit: '次',
+          onChanged: (v) => setState(() => _repeat = v),
+        ),
+      StepperField(
+        label: '開始前預備倒數',
+        value: _prep,
+        step: 5,
+        min: 0,
+        max: 60,
+        onChanged: (v) => setState(() => _prep = v),
+      ),
+    ];
     return ContentCard(
+      padding: const EdgeInsets.symmetric(
+          horizontal: Insets.lg, vertical: Insets.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('模式'),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<WorkoutMode>(
-              segments: const [
-                ButtonSegment(
-                    value: WorkoutMode.simple,
-                    label: Text('單一動作'),
-                    icon: Icon(Icons.repeat)),
-                ButtonSegment(
-                    value: WorkoutMode.circuit,
-                    label: Text('循環'),
-                    icon: Icon(Icons.repeat_on)),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (s) => setState(() => _mode = s.first),
+          for (final (i, field) in fields.indexed) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                color: GlassColors.controlFill(Theme.of(context).brightness),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Insets.md),
+              child: field,
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _simplePanel() {
-    return ContentCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle('時間'),
-          StepperField(
-            label: '運動時間',
-            value: _work,
-            step: 5,
-            min: 5,
-            max: 3600,
-            onChanged: (v) => setState(() => _work = v),
+  List<Widget> _circuitBlocks() => [
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          buildDefaultDragHandles: false,
+          proxyDecorator: liftCard,
+          onReorder: (oldIndex, newIndex) => setState(() {
+            if (newIndex > oldIndex) newIndex -= 1;
+            _blocks.insert(newIndex, _blocks.removeAt(oldIndex));
+          }),
+          children: [
+            for (var i = 0; i < _blocks.length; i++) _blockCard(i),
+          ],
+        ),
+        // Below the list, where the new row appears. It copies the previous
+        // row's times, since most circuits repeat them.
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(kTouchTarget),
+            foregroundColor:
+                GlassColors.onGlass(Theme.of(context).brightness),
+            textStyle: AppText.fieldLabel,
           ),
-          const SizedBox(height: Insets.lg),
-          StepperField(
-            label: '組間休息',
-            value: _rest,
-            step: 5,
-            min: 0,
-            max: 3600,
-            onChanged: (v) => setState(() => _rest = v),
-          ),
-          const SizedBox(height: Insets.lg),
-          StepperField(
-            label: '組數',
-            value: _sets,
-            step: 1,
-            min: 1,
-            max: 99,
-            unit: '組',
-            onChanged: (v) => setState(() => _sets = v),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _circuitPanel() {
-    return ContentCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle('動作'),
-          ReorderableListView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            onReorder: (oldIndex, newIndex) => setState(() {
-              if (newIndex > oldIndex) newIndex -= 1;
-              _blocks.insert(newIndex, _blocks.removeAt(oldIndex));
-            }),
-            children: [
-              for (var i = 0; i < _blocks.length; i++) _blockCard(i),
-            ],
-          ),
-          // Below the list, where the new row appears. It copies the previous
-          // row's times, since most circuits repeat them.
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(kTouchTarget)),
-              onPressed: () => setState(() => _addBlock(
-                    '動作 ${_blocks.length + 1}',
-                    work: _blocks.last.work,
-                    rest: _blocks.last.rest,
-                  )),
-              icon: const Icon(Icons.add),
-              label: const Text('新增動作'),
-            ),
-          ),
-          const SizedBox(height: Insets.xl),
-          StepperField(
-            label: '整套循環重複次數',
-            value: _repeat,
-            step: 1,
-            min: 1,
-            max: 99,
-            unit: '次',
-            onChanged: (v) => setState(() => _repeat = v),
-          ),
-        ],
-      ),
-    );
-  }
+          onPressed: () => setState(() => _addBlock(
+                '動作 ${_blocks.length + 1}',
+                work: _blocks.last.work,
+                rest: _blocks.last.rest,
+              )),
+          icon: const Icon(Icons.add),
+          label: const Text('新增動作'),
+        ),
+        const SizedBox(height: Insets.md),
+      ];
 
   Widget _blockCard(int i) {
     final b = _blocks[i];
-    final scheme = Theme.of(context).colorScheme;
-    final fg = GlassColors.onGlass(scheme.brightness);
+    final fg = GlassColors.onGlass(Theme.of(context).brightness);
     return Padding(
       key: ObjectKey(b),
       padding: const EdgeInsets.only(bottom: Insets.md),
-      child: Container(
-        padding: const EdgeInsets.all(Insets.md),
-        decoration: BoxDecoration(
-          color: scheme.onSurface.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(Insets.lg),
-        ),
+      child: ContentCard(
+        padding: const EdgeInsets.fromLTRB(
+            Insets.lg, Insets.xs, Insets.lg, Insets.lg),
         child: Column(
           children: [
             Row(
@@ -346,7 +345,7 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
                 Expanded(
                   child: TextField(
                     controller: b.nameCtrl,
-                    style: TextStyle(color: fg),
+                    style: AppText.fieldLabel.copyWith(color: fg),
                     decoration: InputDecoration(
                       labelText: '動作名稱',
                       border: InputBorder.none,
@@ -398,52 +397,38 @@ class _PresetEditScreenState extends ConsumerState<PresetEditScreen> {
     );
   }
 
-  Widget _prepPanel() {
-    return ContentCard(
-      child: StepperField(
-        label: '開始前預備倒數',
-        value: _prep,
-        step: 5,
-        min: 0,
-        max: 60,
-        onChanged: (v) => setState(() => _prep = v),
-      ),
-    );
-  }
-
   /// Always-visible result of what is being edited — total time and the
   /// work/rest rhythm, recomputed on every change — plus the save button.
-  Widget _saveDock(AppThemeDef theme) {
+  Widget _saveDock() {
     final segments = compileWorkout(_draft());
-    final brightness = Theme.of(context).brightness;
+    final fg = GlassColors.onGlass(Theme.of(context).brightness);
     return Glass(
-      padding: const EdgeInsets.fromLTRB(
-          Insets.lg, Insets.md, Insets.md, Insets.md),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, Insets.md, Insets.lg, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '共 ${formatDuration(totalSeconds(segments))}',
-                  style: AppText.stepperValue.copyWith(
-                      fontSize: 22, color: GlassColors.onGlass(brightness)),
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '共 ${formatDuration(totalSeconds(segments))}',
+                    style: AppText.stepperValue.copyWith(color: fg),
+                  ),
                 ),
-                const SizedBox(height: Insets.sm),
-                TimelineStrip(segments: segments, phase: theme.phase),
-                const SizedBox(height: Insets.sm),
-                TimelineLegend(phase: theme.phase, showPrep: _prep > 0),
-              ],
-            ),
+              ),
+              const SizedBox(width: Insets.lg),
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(96, 52)),
+                onPressed: _save,
+                child: const Text('儲存', style: TextStyle(fontSize: 16)),
+              ),
+            ],
           ),
-          const SizedBox(width: Insets.lg),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(88, 56)),
-            onPressed: _save,
-            child: const Text('儲存', style: TextStyle(fontSize: 16)),
-          ),
+          const SizedBox(height: Insets.md),
+          RhythmBars(segments: segments, height: 28),
         ],
       ),
     );

@@ -64,14 +64,15 @@ void main() {
   late FakeWorkoutService service;
   late SharedPreferences prefs;
 
-  Future<void> launch(WidgetTester tester) async {
+  Future<void> launch(WidgetTester tester,
+      {List<WorkoutPreset>? presets}) async {
     tester.view.physicalSize = const Size(1080, 2424);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     await SharedPrefsPresetRepository(prefs)
-        .saveAll([preset('a', '腹肌'), preset('b', '深蹲')]);
+        .saveAll(presets ?? [preset('a', '腹肌'), preset('b', '深蹲')]);
     service = FakeWorkoutService();
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -187,6 +188,43 @@ void main() {
     await tester.tap(find.text('復原'));
     await tester.pumpAndSettle();
     expect(await storedNames(), ['腹肌', '深蹲']);
+  });
+
+  testWidgets('home fits a long name and many sets at double text size',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await launch(tester, presets: [
+      preset('a', '星期三晚上下班後的超長核心與下肢綜合訓練菜單').copyWith(sets: 200),
+    ]);
+    // An overflow would already have failed the test.
+    expect(find.text('1:39:50'), findsOneWidget);
+  });
+
+  testWidgets('editor and theme page fit double text size', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await launch(tester);
+    await tester.tap(find.text('腹肌'));
+    await tester.pumpAndSettle();
+    expect(find.text('開始前預備倒數'), findsOneWidget);
+    await tester.tap(find.text('循環'));
+    await tester.pumpAndSettle();
+    expect(find.text('動作名稱'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放棄'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('主題'));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsOneWidget);
+  });
+
+  testWidgets('an empty list points to creating a preset', (tester) async {
+    await launch(tester, presets: []);
+    expect(find.text('還沒有任何設定'), findsOneWidget);
+    expect(find.text('新增設定'), findsOneWidget);
   });
 
   testWidgets('a new preset can be saved without typing a name',

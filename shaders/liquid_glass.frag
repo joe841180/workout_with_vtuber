@@ -18,6 +18,8 @@
 //   3. The profile's maximum is a constant, so it is no longer searched for with
 //      a 17-step loop on every edge pixel.
 //   4. smoothstep() with edge0 > edge1 is undefined in GLSL; rewritten.
+//   5. The filter covers a rect larger than the pane (so the rim has pixels to
+//      sample), and the rounded shape is masked here.
 
 #version 460 core
 #include <flutter/runtime_effect.glsl>
@@ -92,5 +94,6 @@ void main() {
     float rim = (1.0 - smoothstep(0.0, uBezel, depth)) * step(0.0, depth);
     col.rgb += rim * 0.12 * col.a;
 
-    fragColor = col;
+    // premultiplied, so this fades to transparent outside the pane (1px AA)
+    fragColor = col * clamp(0.5 - dist, 0.0, 1.0);
 }
